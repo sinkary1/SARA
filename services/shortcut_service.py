@@ -1,5 +1,4 @@
 import os
-import subprocess
 
 
 class ShortcutService:
@@ -43,46 +42,35 @@ class ShortcutService:
 
         print(f"✓ Discovered {len(self.shortcuts)} shortcuts")
 
+    def _launch_shortcut(self, shortcut):
+        """Launch a discovered shortcut file."""
+        try:
+            os.startfile(shortcut["path"])
+
+            return True, f"Done. I've opened {shortcut['name']}."
+
+        except Exception as error:
+
+            return False, (
+                f"I couldn't open "
+                f"{shortcut['name']}: {error}"
+            )
+
     def open_shortcut(self, name):
 
         name = name.lower().strip()
 
+        if not name:
+            return False, None
+
         # Exact match
         if name in self.shortcuts:
-
-            shortcut = self.shortcuts[name]
-
-            try:
-                os.startfile(shortcut["path"])
-
-                return True, f"Done. I've opened {shortcut['name']}."
-
-            except Exception as error:
-
-                return False, (
-                    f"I couldn't open "
-                    f"{shortcut['name']}: {error}"
-                )
+            return self._launch_shortcut(self.shortcuts[name])
 
         # Partial match
         for key, shortcut in self.shortcuts.items():
 
             if name in key:
-
-                try:
-
-                    os.startfile(shortcut["path"])
-
-                    return True, (
-                        f"Done. I've opened "
-                        f"{shortcut['name']}."
-                    )
-
-                except Exception as error:
-
-                    return False, (
-                        f"I couldn't open "
-                        f"{shortcut['name']}: {error}"
-                    )
+                return self._launch_shortcut(shortcut)
 
         return False, None

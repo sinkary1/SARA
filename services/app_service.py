@@ -47,39 +47,34 @@ class AppService:
         except Exception as error:
             print(f"Could not discover applications: {error}")
 
+    def _launch_app(self, app):
+        """Launch a discovered Windows application via explorer.exe."""
+        try:
+            subprocess.Popen([
+                "explorer.exe",
+                f"shell:AppsFolder\\{app['app_id']}"
+            ])
+
+            return True, f"Done. I've opened {app['name']}."
+
+        except Exception as error:
+            return False, f"I couldn't open {app['name']}: {error}"
+
     def open_app(self, app_name):
 
         app_name = app_name.lower().strip()
 
+        if not app_name:
+            return False, None
+
         # Exact match
         if app_name in self.apps:
-            app = self.apps[app_name]
-
-            try:
-                subprocess.Popen([
-                    "explorer.exe",
-                    f"shell:AppsFolder\\{app['app_id']}"
-                ])
-
-                return True, f"Done. I've opened {app['name']}."
-
-            except Exception as error:
-                return False, f"I couldn't open {app['name']}: {error}"
+            return self._launch_app(self.apps[app_name])
 
         # Partial match
         for key, app in self.apps.items():
 
             if app_name in key:
-
-                try:
-                    subprocess.Popen([
-                        "explorer.exe",
-                        f"shell:AppsFolder\\{app['app_id']}"
-                    ])
-
-                    return True, f"Done. I've opened {app['name']}."
-
-                except Exception as error:
-                    return False, f"I couldn't open {app['name']}: {error}"
+                return self._launch_app(app)
 
         return False, None

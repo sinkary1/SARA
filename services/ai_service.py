@@ -79,9 +79,13 @@ class AIService:
                 return reply
 
         except URLError as error:
+            if self.conversation and self.conversation[-1]["role"] == "user":
+                self.conversation.pop()
             return f"Unable to connect to SARA's AI system: {error}"
 
         except Exception as error:
+            if self.conversation and self.conversation[-1]["role"] == "user":
+                self.conversation.pop()
             return f"AI error: {error}"
 
     def clear_memory(self):

@@ -13,8 +13,12 @@ class ConfigManager:
             print("❌ Error: assistant.json not found.")
             return False
 
-        with open(config_path, "r", encoding="utf-8") as file:
-            self.config = json.load(file)
+        try:
+            with open(config_path, "r", encoding="utf-8") as file:
+                self.config = json.load(file)
+        except (json.JSONDecodeError, OSError) as error:
+            print(f"❌ Error loading assistant.json: {error}")
+            return False
 
         return True
 

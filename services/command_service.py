@@ -2,6 +2,9 @@ import ctypes
 from ctypes import wintypes
 import psutil
 import shutil
+import socket
+import platform
+from datetime import datetime
 
 from services.app_service import AppService
 from services.shortcut_service import ShortcutService
@@ -12,6 +15,13 @@ class CommandService:
     def __init__(self):
         self.apps = AppService()
         self.shortcuts = ShortcutService()
+
+        # --------------------------------------------------------
+        # V0.2
+        # Remember the last application SARA opened.
+        # --------------------------------------------------------
+
+        self.last_opened_app = None
 
     # ------------------------------------------------------------
     # FIND VISIBLE WINDOWS
@@ -37,7 +47,9 @@ class CommandService:
 
                 if length > 0:
 
-                    title = ctypes.create_unicode_buffer(length + 1)
+                    title = ctypes.create_unicode_buffer(
+                        length + 1
+                    )
 
                     user32.GetWindowTextW(
                         hwnd,
@@ -48,7 +60,10 @@ class CommandService:
                     if title.value.strip():
 
                         windows.append(
-                            (hwnd, title.value.strip())
+                            (
+                                hwnd,
+                                title.value.strip()
+                            )
                         )
 
             return True
@@ -67,6 +82,12 @@ class CommandService:
     def _close_app(self, target):
 
         target = target.lower().strip()
+
+        if not target:
+            return (
+                False,
+                "Please specify which application to close."
+            )
 
         user32 = ctypes.windll.user32
 
@@ -87,7 +108,10 @@ class CommandService:
 
                 return True, f"I've closed {title}."
 
-        return False, f"I couldn't find an open window for {target}."
+        return (
+            False,
+            f"I couldn't find an open window for {target}."
+        )
 
     # ------------------------------------------------------------
     # CPU USAGE
@@ -146,24 +170,180 @@ class CommandService:
 
         if battery is None:
 
-            return "I couldn't detect a battery on this computer."
+            return (
+                "I couldn't detect a battery "
+                "on this computer."
+            )
 
         percentage = battery.percent
 
         if battery.power_plugged:
 
             return (
-                f"Your battery is at {percentage:.0f}% "
+                f"Your battery is at "
+                f"{percentage:.0f}% "
                 f"and the charger is connected."
             )
 
-        return f"Your battery is at {percentage:.0f}%."
+        return (
+            f"Your battery is at "
+            f"{percentage:.0f}%."
+        )
+
+    # ------------------------------------------------------------
+    # CURRENT TIME
+    # ------------------------------------------------------------
+
+    def _get_time(self):
+
+        current_time = datetime.now().strftime("%I:%M %p")
+
+        return f"The current time is {current_time}."
+
+    # ------------------------------------------------------------
+    # CURRENT DATE
+    # ------------------------------------------------------------
+
+    def _get_date(self):
+
+        current_date = datetime.now().strftime(
+            "%A, %d %B %Y"
+        )
+
+        return f"Today is {current_date}."
+
+    # ------------------------------------------------------------
+    # OPERATING SYSTEM
+    # ------------------------------------------------------------
+
+    def _get_os(self):
+
+        operating_system = platform.system()
+        version = platform.version()
+
+        if operating_system == "Windows":
+
+            return (
+                f"You're running Microsoft Windows. "
+                f"System version: {version}."
+            )
+
+        return (
+            f"You're running {operating_system}. "
+            f"System version: {version}."
+        )
+
+    # ------------------------------------------------------------
+    # LOCAL IP ADDRESS
+    # ------------------------------------------------------------
+
+    def _get_ip_address(self):
+
+        try:
+
+            hostname = socket.gethostname()
+
+            local_ip = socket.gethostbyname(
+                hostname
+            )
+
+            return (
+                f"Your local IP address is "
+                f"{local_ip}."
+            )
+
+        except Exception:
+
+            return (
+                "I couldn't determine your "
+                "local IP address."
+            )
 
     # ------------------------------------------------------------
     # SYSTEM INFORMATION COMMANDS
     # ------------------------------------------------------------
 
     def _system_command(self, command):
+
+        command = command.rstrip("?!.").strip()
+
+        # --------------------------------------------------------
+        # TIME
+        # --------------------------------------------------------
+
+        if (
+            command in [
+                "time",
+                "what time is it",
+                "what is the time",
+                "tell me the time",
+                "current time"
+            ]
+            or "what time is it" in command
+        ):
+
+            return self._get_time()
+
+        # --------------------------------------------------------
+        # DATE
+        # --------------------------------------------------------
+
+        if (
+            command in [
+                "date",
+                "what is today's date",
+                "what is todays date",
+                "what date is it",
+                "tell me the date",
+                "today's date",
+                "todays date",
+                "current date"
+            ]
+            or "what date is it" in command
+        ):
+
+            return self._get_date()
+
+        # --------------------------------------------------------
+        # OPERATING SYSTEM
+        # --------------------------------------------------------
+
+        if (
+            command in [
+                "os",
+                "operating system",
+                "what os am i using",
+                "what operating system am i using",
+                "what operating system is this",
+                "what windows am i using"
+            ]
+            or "operating system" in command
+        ):
+
+            return self._get_os()
+
+        # --------------------------------------------------------
+        # IP ADDRESS
+        # --------------------------------------------------------
+
+        if (
+            command in [
+                "ip",
+                "ip address",
+                "my ip",
+                "my ip address",
+                "what is my ip",
+                "what is my ip address",
+                "what's my ip",
+                "what's my ip address",
+                "local ip",
+                "local ip address"
+            ]
+            or "what is my ip" in command
+            or "what's my ip" in command
+        ):
+
+            return self._get_ip_address()
 
         # --------------------------------------------------------
         # CPU
@@ -232,12 +412,45 @@ class CommandService:
         return None
 
     # ------------------------------------------------------------
+    # RESOLVE REFERENCES
+    # ------------------------------------------------------------
+
+    def _resolve_close_target(self, target):
+
+        reference_words = [
+            "it",
+            "that",
+            "this",
+            "the app",
+            "the application",
+            "the program"
+        ]
+
+        target = target.lower().strip()
+
+        if target.rstrip("?!.").strip() in reference_words:
+
+            if self.last_opened_app:
+
+                return self.last_opened_app
+
+            return None
+
+        return target
+
+    # ------------------------------------------------------------
     # COMMAND EXECUTION
     # ------------------------------------------------------------
 
     def execute(self, command):
 
+        if not command:
+            return None
+
         command = command.lower().strip()
+
+        if not command:
+            return None
 
         # --------------------------------------------------------
         # SYSTEM INFORMATION
@@ -257,19 +470,50 @@ class CommandService:
 
             target = command[5:].strip()
 
-            # First check normal Windows applications
-            success, message = self.apps.open_app(target)
+            if not target:
+                return None
+
+            # ----------------------------------------------------
+            # Try normal Windows applications
+            # ----------------------------------------------------
+
+            success, app_message = self.apps.open_app(target)
 
             if success:
 
-                return message
+                self.last_opened_app = app_message
 
-            # If not found, check user's shortcuts
-            success, message = self.shortcuts.open_shortcut(target)
+                prefix = "Done. I've opened "
+
+                if app_message.startswith(prefix):
+
+                    self.last_opened_app = (
+                        app_message[len(prefix):]
+                        .rstrip(".")
+                        .strip()
+                    )
+
+                return app_message
+
+            # ----------------------------------------------------
+            # Try user's shortcuts
+            # ----------------------------------------------------
+
+            success, shortcut_message = self.shortcuts.open_shortcut(
+                target
+            )
 
             if success:
 
-                return message
+                self.last_opened_app = target
+
+                return shortcut_message
+
+            if app_message:
+                return app_message
+
+            if shortcut_message:
+                return shortcut_message
 
             return None
 
@@ -281,9 +525,24 @@ class CommandService:
 
             target = command[6:].strip()
 
-            success, message = self._close_app(target)
+            resolved_target = self._resolve_close_target(
+                target
+            )
+
+            if resolved_target is None:
+
+                return (
+                    "I don't know which application "
+                    "you want me to close."
+                )
+
+            success, message = self._close_app(
+                resolved_target
+            )
 
             if success:
+
+                self.last_opened_app = None
 
                 return message
 
