@@ -116,3 +116,54 @@ def test_recall_and_forget_missing_and_corrupted_json(tmp_path):
     assert memory.get_all() == {}
     memory.remember("Language", "Python")
     assert memory.recall("language") == "Python"
+
+
+def test_forget_with_trailing_punctuation_updates_json_and_preserves_others(tmp_path):
+
+    memory = MemoryService()
+    memory.memory_file = str(tmp_path / "memory.json")
+    memory._ensure_memory_file()
+
+    memory.remember("favorite game", "Marvel Rivals")
+    memory.remember("name", "Sayooj")
+    memory.remember("college", "Test College")
+
+    msg = memory.forget("favorite game.")
+    assert msg == "I've forgotten your favorite game."
+    assert memory.recall("favorite game") is None
+
+    with open(memory.memory_file, "r", encoding="utf-8") as file:
+        data = json.load(file)
+
+    assert "favorite game" not in data
+    assert data == {"name": "Sayooj", "college": "Test College"}
+
+
+def test_forget_legacy_punctuated_key_in_json(tmp_path):
+
+    memory = MemoryService()
+    memory.memory_file = str(tmp_path / "memory.json")
+    memory._ensure_memory_file()
+
+    with open(memory.memory_file, "w", encoding="utf-8") as file:
+        json.dump({"favorite game.": "Marvel Rivals", "name": "Sayooj"}, file)
+
+    assert memory.recall("favorite game") == "Marvel Rivals"
+    assert memory.forget("favorite game.") == "I've forgotten your favorite game."
+
+    with open(memory.memory_file, "r", encoding="utf-8") as file:
+        data = json.load(file)
+
+    assert "favorite game." not in data
+    assert "favorite game" not in data
+    assert data == {"name": "Sayooj"}
+
+
+def test_forget_nonexistent_normalizes_punctuation(tmp_path):
+
+    memory = MemoryService()
+    memory.memory_file = str(tmp_path / "memory.json")
+    memory._ensure_memory_file()
+
+    msg = memory.forget("favorite game.")
+    assert msg == "I don't have anything saved for favorite game."

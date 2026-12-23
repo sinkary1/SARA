@@ -78,18 +78,43 @@ class MemoryService:
             )
 
     # ---------------------------------------------------------
+    # NORMALIZE KEY
+    # ---------------------------------------------------------
+
+    def _normalize_key(self, key):
+
+        return key.lower().strip().rstrip(".!?").strip()
+
+    def _find_matching_key(self, memory, normalized_key):
+
+        if normalized_key in memory:
+            return normalized_key
+
+        for existing_key in memory:
+            if self._normalize_key(existing_key) == normalized_key:
+                return existing_key
+
+        return None
+
+    # ---------------------------------------------------------
     # REMEMBER SOMETHING
     # ---------------------------------------------------------
 
     def remember(self, key, value):
 
+        clean_key = self._normalize_key(key)
+        clean_value = value.strip().rstrip(".!?").strip()
+
+        if not clean_key or not clean_value:
+            return "Please tell me what you want me to remember."
+
         memory = self._load_memory()
 
-        memory[key.lower().strip()] = value.strip()
+        memory[clean_key] = clean_value
 
         self._save_memory(memory)
 
-        return f"I'll remember that your {key} is {value}."
+        return f"I'll remember that your {clean_key} is {clean_value}."
 
     # ---------------------------------------------------------
     # GET MEMORY
@@ -97,9 +122,19 @@ class MemoryService:
 
     def recall(self, key):
 
+        clean_key = self._normalize_key(key)
+
+        if not clean_key:
+            return None
+
         memory = self._load_memory()
 
-        return memory.get(key.lower().strip())
+        matched_key = self._find_matching_key(memory, clean_key)
+
+        if matched_key is None:
+            return None
+
+        return memory.get(matched_key)
 
     # ---------------------------------------------------------
     # GET EVERYTHING
@@ -115,19 +150,24 @@ class MemoryService:
 
     def forget(self, key):
 
+        clean_key = self._normalize_key(key)
+
+        if not clean_key:
+            return "Please tell me what you want me to forget."
+
         memory = self._load_memory()
 
-        key = key.lower().strip()
+        matched_key = self._find_matching_key(memory, clean_key)
 
-        if key in memory:
+        if matched_key is not None:
 
-            del memory[key]
+            del memory[matched_key]
 
             self._save_memory(memory)
 
-            return f"I've forgotten your {key}."
+            return f"I've forgotten your {clean_key}."
 
-        return f"I don't have anything saved for {key}."
+        return f"I don't have anything saved for {clean_key}."
 
     # ---------------------------------------------------------
     # CLEAR ALL MEMORY

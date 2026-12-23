@@ -117,3 +117,41 @@ def test_ask_unexpected_response_handled_gracefully(monkeypatch):
     reply = ai.ask("Hello")
 
     assert reply.startswith("AI error:")
+
+
+def test_system_prompt_guides_concise_unknown_memory_responses(monkeypatch):
+    ai = AIService()
+    captured = {}
+
+    def fake_urlopen(request):
+        captured["system"] = json.loads(request.data.decode("utf-8"))["messages"][0]["content"]
+        return DummyResponse({"message": {"content": "You haven't told me that yet."}})
+
+    monkeypatch.setattr("services.ai_service.urlopen", fake_urlopen)
+
+    reply = ai.ask("What is my college?")
+
+    assert reply == "You haven't told me that yet."
+    assert "one short" in captured["system"].lower()
+    assert "never invent personal details" in captured["system"].lower()
+    assert "generic ai disclaimers" in captured["system"].lower()
+
+
+def test_forget_context_removes_deleted_memory_and_keeps_unrelated():
+    ai = AIService()
+    ai.conversation = [
+        {"role": "user", "content": "What is 2 + 2?"},
+        {"role": "assistant", "content": "4"},
+        {"role": "user", "content": "I love playing Marvel Rivals."},
+        {"role": "assistant", "content": "Marvel Rivals is a fun game!"},
+        {"role": "user", "content": "Tell me about Python."},
+        {"role": "assistant", "content": "Python is a programming language."},
+    ]
+
+    ai.forget_context("favorite game", "Marvel Rivals")
+
+    contents = [entry["content"] for entry in ai.get_memory()]
+    assert "I love playing Marvel Rivals." not in contents
+    assert "Marvel Rivals is a fun game!" not in contents
+    assert "What is 2 + 2?" in contents
+    assert "Tell me about Python." in contents

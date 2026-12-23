@@ -11,12 +11,13 @@ def handle_user_input(user_input, ai, commands, memory):
 
     stripped_input = user_input.strip()
     command = stripped_input.lower()
+    clean_command = command.rstrip(".!?").strip()
 
     # --------------------------------------------------
     # EXIT
     # --------------------------------------------------
 
-    if command == "exit":
+    if clean_command == "exit":
 
         print("SARA: Goodbye.")
         return True
@@ -44,8 +45,8 @@ def handle_user_input(user_input, ai, commands, memory):
             if len(parts) == 2:
 
                 key, value = parts
-                key = key.strip()
-                value = value.strip()
+                key = key.strip().rstrip(".!?").strip()
+                value = value.strip().rstrip(".!?").strip()
 
                 if key.lower().startswith("my "):
                     key = key[3:].strip()
@@ -102,11 +103,11 @@ def handle_user_input(user_input, ai, commands, memory):
         if len(parts) == 2:
 
             key, value = parts
-            key = key.strip()
+            key = key.strip().rstrip(".!?").strip()
             value = value.strip()
 
             # Remove punctuation from the value
-            value = value.rstrip(".!?")
+            value = value.rstrip(".!?").strip()
 
             # Convert common sentence formats into memory keys
 
@@ -151,8 +152,7 @@ def handle_user_input(user_input, ai, commands, memory):
         else:
             key = stripped_input[11:].strip()
 
-        if key.endswith("?"):
-            key = key[:-1].strip()
+        key = key.rstrip(".!?").strip()
 
         value = memory.recall(key)
 
@@ -172,8 +172,19 @@ def handle_user_input(user_input, ai, commands, memory):
 
         # --------------------------------------------------
         # NOT IN PERMANENT MEMORY
-        # LET AI USE CONVERSATION CONTEXT
+        # IF NO CONVERSATION HISTORY EXISTS, ANSWER BRIEFLY
+        # OTHERWISE LET AI CHECK CONVERSATION CONTEXT
         # --------------------------------------------------
+
+        if not ai.get_memory():
+
+            print()
+            print(
+                f"SARA: I don't know your {key} yet."
+            )
+            print()
+
+            return False
 
         try:
 
@@ -197,13 +208,14 @@ def handle_user_input(user_input, ai, commands, memory):
     # CLEAR MEMORY
     # --------------------------------------------------
 
-    if command in [
+    if clean_command in [
         "clear memory",
         "clear all memory",
         "forget everything"
     ]:
 
         response = memory.clear()
+        ai.clear_memory()
 
         print()
         print("SARA:", response)
@@ -217,12 +229,17 @@ def handle_user_input(user_input, ai, commands, memory):
 
     if command.startswith("forget "):
 
-        key = stripped_input[7:].strip()
+        key = stripped_input[7:].strip().rstrip(".!?").strip()
+
+        if key.lower().startswith("about "):
+            key = key[6:].strip()
 
         if key.lower().startswith("my "):
             key = key[3:].strip()
 
+        forgotten_value = memory.recall(key)
         response = memory.forget(key)
+        ai.forget_context(key, forgotten_value)
 
         print()
         print("SARA:", response)
@@ -234,7 +251,7 @@ def handle_user_input(user_input, ai, commands, memory):
     # SHOW MEMORY
     # --------------------------------------------------
 
-    if command in [
+    if clean_command in [
         "show memory",
         "what do you remember",
         "what do you remember about me"
